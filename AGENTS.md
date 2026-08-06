@@ -67,6 +67,11 @@ reviews and feedback: "this violates A1", "apply D4 here".
   code or code that would otherwise mislead, such as a non-obvious workaround.
 - **D4**: Every package has a `doc.go` with a package-level Godoc comment. No
   exceptions.
+- **D5**: All user-facing documentation lives in `docs/`, follows the
+  [Diátaxis](https://diataxis.fr/) conventions (tutorials, how-to guides,
+  reference, explanation), and is written in the Plain Language style.
+- **D6**: When a change affects behavior a user can see and the repository has
+  user documentation, update the docs in the same PR as the change.
 
 ## I — Types and Interfaces
 
