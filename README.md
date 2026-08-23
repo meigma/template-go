@@ -1,16 +1,16 @@
 # template-go
 
 `template-go` is the reusable Go repository starter for Meigma projects.
-It includes a small Go CLI skeleton, Moon tasks, pinned CI, Dependabot, baseline repository security settings, and an enabled Release Please plus GoReleaser release layer.
+It includes a small Go CLI skeleton, Moon tasks, pinned CI, Dependabot, baseline repository security settings, and Release Please plus the reusable `meigma/release` release unit.
 
 ## Local Bootstrap
 
 Prerequisites:
 
 - [mise](https://mise.jdx.dev) — provisions every pinned tool from `mise.toml` +
-  `mise.lock`: Go, Moon, Python + uv (for the MkDocs docs project), the
-  `golangci-lint` CLI, and `melange`/`apko`/`cosign` for releases. Run
-  `mise install` once; there is nothing else to install by hand.
+  `mise.lock`: Go, Moon, Python + uv, `golangci-lint`, GoReleaser, GitHub CLI,
+  Syft, Cosign, Melange, and apko. Run `mise install` once; there is nothing
+  else to install by hand.
 
 Tool versions live in `mise.toml`; `mise.lock` records a per-platform download URL
 and checksum for each (and, for the aqua-backed CLIs, cosign/SLSA/GitHub-attestation
@@ -28,7 +28,7 @@ go mod edit -module github.com/meigma/YOUR_REPO
 mv cmd/template-go cmd/YOUR_BINARY
 ```
 
-Then update `template-go` references in the Moon tasks, GoReleaser config, `ghd.toml`, README, and package docs.
+Then update `template-go` references in the Moon tasks, GoReleaser, Melange and apko configurations, README, and package docs.
 
 ## Common Tasks
 
@@ -60,26 +60,25 @@ The CLI entrypoint uses Cobra and Viper in the same shape as other Meigma CLIs: 
 
 ## Container Image
 
-The image is built **without a Dockerfile**:
-[melange](https://github.com/chainguard-dev/melange) compiles the binary into a
-signed [Wolfi](https://github.com/wolfi-dev) apk (`melange.yaml`), and
-[apko](https://github.com/chainguard-dev/apko) assembles it into a minimal,
-multi-arch, non-root runtime image (`apko.yaml`) — the modern equivalent of the
-former distroless image (uid 65532, ca-certificates, tzdata, no shell). Each
-architecture builds natively (no QEMU). Build and run it locally with the bundled
-mise task (it uses melange's Docker runner, so Docker must be running):
+The image is built without a Dockerfile. GoReleaser produces the canonical Linux
+binaries. [Melange](https://github.com/chainguard-dev/melange) packages those
+exact bytes into signed [Wolfi](https://github.com/wolfi-dev) APKs, and
+[apko](https://github.com/chainguard-dev/apko) assembles a minimal,
+multi-architecture, nonroot image. The runtime uses UID/GID 65532 and includes
+CA certificates and timezone data.
+
+Build and run a host-architecture image locally with Docker:
 
 ```sh
-mise run image-local              # build the host-arch image, load as template-go:dev
+mise run image-local
 docker run --rm template-go:dev --version
 docker run --rm template-go:dev --message "hello from container"
 ```
 
-The Wolfi base intentionally floats to the latest packages (fresh CA bundle and
-timezones, low CVE surface); the exact resolved versions are recorded in the
-per-build SBOM and provenance attestation rather than pinned. `version`, `commit`,
-and `date` are stamped into the binary via melange `--vars-file` — the release
-workflow supplies the real values, and `mise run image-local` uses `dev`.
+The Wolfi base resolves current packages during each build. The generated SBOM
+and provenance record the resolved contents. GoReleaser stamps `version`,
+`commit`, and `date` into the release binary; `mise run image-local` uses
+development values.
 
 ## CI and Security
 
@@ -94,22 +93,27 @@ They default to immutable releases, private vulnerability reporting, signed comm
 
 ## Release Layer
 
-Release automation is enabled for the template application so this repository proves the full binary and container release lifecycle before generated projects inherit it.
-Repositories generated from the template should update the release app credentials, package names, asset patterns, container image name, and `ghd.toml` signer workflow before cutting their first release.
+Release automation is enabled for the template application so the template
+proves the binary and OCI paths before generated projects inherit them.
 
 The release path is:
 
-- Release Please opens and maintains the release PR.
-- Release Please creates a draft GitHub release and tag after merge.
-- Release Dry Run rehearses the GoReleaser binary path and the native-runner melange/apko container build path on pull requests.
-- GoReleaser builds binaries, checksums, and SBOMs without publishing directly.
-- The release workflow uploads assets to the draft release; a separate, isolated reusable workflow (`attest.yml`) generates the GitHub-hosted provenance attestation for the binary checksums.
-- The release workflow builds amd64 and arm64 apks with melange on native GitHub-hosted runners, assembles and publishes `ghcr.io/meigma/template-go:vX.Y.Z` as a multi-platform manifest with apko, signs it with keyless cosign, and attaches a syft SBOM attestation; the isolated `attest.yml` workflow then creates the GitHub-native provenance attestation for the manifest digest.
-- Generating both provenance attestations in the isolated `attest.yml` reusable workflow (not in the build job) keeps the signing identity unreachable by build steps — the SLSA Build L3 isolation requirement — while staying on GitHub's attestation API (verify with `gh attestation verify --signer-workflow …/attest.yml`).
-- A human inspects the draft release before publication.
+- Release Please maintains the release PR and creates a stable `vMAJOR.MINOR.PATCH`
+  tag plus a draft GitHub Release after merge.
+- `.github/workflows/release.yml` calls one immutable
+  [`meigma/release`](https://github.com/meigma/release) release unit pinned by
+  full commit SHA.
+- The release unit builds and verifies archives, native packages, checksums,
+  SBOMs, and the checksum Sigstore bundle.
+- The same canonical Linux binaries become a signed, attested
+  `ghcr.io/meigma/template-go` image for `amd64` and `arm64`.
+- The release unit uploads the verified assets and publishes the GitHub Release
+  only after the OCI path succeeds.
 
-The root `ghd.toml` matches the default GoReleaser output so generated projects can be installed with `ghd` once the release workflow runs.
-After cloning this template, update `provenance.signer_workflow`, package names, asset patterns, binary paths, and image names to match the new repository and binary name.
+Generated repositories must update names and metadata, pin one reviewed
+`meigma/release` revision across every workflow and signer reference, and
+rehearse with both publication inputs disabled before their first public
+release. See [`DELETE_ME.md`](DELETE_ME.md) for the setup checklist.
 
 ## Contributing
 
